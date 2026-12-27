@@ -52,7 +52,7 @@ print(f"IR heartbeat-band swing (std): {ac:.0f} counts = {pct:.2f} % of the sign
 print("  -> " + ("STRONG pulse, detection should work." if pct >= 0.4 else
       "usable but weak; improve contact." if pct >= 0.15 else
       "VERY WEAK pulse: fingertip contact or warmth is the problem, not the code."))
-if steps.max() > 0.004: print("  -> The signal has sudden steps: the finger or sensor MOVED during recording.")
+if steps.max() > 0.001: print("  -> The signal has sudden steps: the finger or sensor MOVED during recording.")
 if ir.max() >= 262000: print("-> IR is SATURATED: lower the LED current (try 0x1F) or press less.")
 elif ir.mean() < 30000: print("-> IR is LOW: no finger, or press a little more / raise LED current (try 0x7F).")
 print("per second  IR min..max (a steady finger stays within about +-10 % of its mean):")

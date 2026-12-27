@@ -94,12 +94,23 @@ class SensorService:
     def _run(self) -> None:
         last_live = 0.0
         last_store = 0.0
+        failures = 0
         while not self._stop.is_set():
             try:
                 samples = self.source.read_samples()
+                if failures:                              # recovered: drop the old error text
+                    failures = 0
+                    self.error = None
             except Exception as exc:                      # I2C glitch: keep going
                 self.error = str(exc)
-                log.warning("sensor read failed: %s", exc)
+                failures += 1
+                log.warning("sensor read failed (%d in a row): %s", failures, exc)
+                if failures % 3 == 0 and hasattr(self.source, "configure"):
+                    try:                                  # wire came back: restart the chip
+                        self.source.configure()
+                        log.info("sensor restarted after a dropout")
+                    except Exception as exc2:
+                        log.warning("sensor restart failed: %s", exc2)
                 time.sleep(0.5)
                 continue
             if not samples:

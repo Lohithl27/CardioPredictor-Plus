@@ -37,12 +37,22 @@ a = np.array(rows, dtype=float)
 if len(a) < 50:
     sys.exit(f"Only {len(a)} samples read: the FIFO is not filling.")
 ir, red = a[:, 0], a[:, 1]
-ac = np.std(ir - np.convolve(ir, np.ones(100) / 100, mode="same"))
+def bandpass(x, lo=0.7, hi=3.0, fs=100):
+    X = np.fft.rfft(x - x.mean()); f = np.fft.rfftfreq(len(x), 1 / fs)
+    X[(f < lo) | (f > hi)] = 0
+    return np.fft.irfft(X, len(x))
+ac = np.std(bandpass(ir))                      # heartbeat-band swing only (drift removed)
+steps = np.abs(np.diff(np.convolve(ir, np.ones(25) / 25, mode="valid")[::25])) / ir.mean()
 print(f"samples: {len(a)} in {elapsed:.1f} s = {len(a)/elapsed:.1f}/s (expected 100)")
 print(f"FIFO overflow counter at end: {ovf} (non-zero means samples were lost)")
 print(f"IR  mean {ir.mean():.0f}  min {ir.min():.0f}  max {ir.max():.0f}   (18-bit limit 262143)")
 print(f"RED mean {red.mean():.0f}  min {red.min():.0f}  max {red.max():.0f}")
-print(f"IR pulse swing (AC std): {ac:.0f}   ratio AC/DC: {100*ac/ir.mean():.2f} %  (good: 0.2 to 3 %)")
+pct = 100 * ac / ir.mean()
+print(f"IR heartbeat-band swing (std): {ac:.0f} counts = {pct:.2f} % of the signal")
+print("  -> " + ("STRONG pulse, detection should work." if pct >= 0.4 else
+      "usable but weak; improve contact." if pct >= 0.15 else
+      "VERY WEAK pulse: fingertip contact or warmth is the problem, not the code."))
+if steps.max() > 0.004: print("  -> The signal has sudden steps: the finger or sensor MOVED during recording.")
 if ir.max() >= 262000: print("-> IR is SATURATED: lower the LED current (try 0x1F) or press less.")
 elif ir.mean() < 30000: print("-> IR is LOW: no finger, or press a little more / raise LED current (try 0x7F).")
 print("per second  IR min..max (a steady finger stays within about +-10 % of its mean):")

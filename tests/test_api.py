@@ -394,3 +394,9 @@ def test_unexpected_error_names_the_cause(monkeypatch):
         "/patients", json={"patient_id": "perm-01", "name": "x"})
     assert r.status_code == 500
     assert "detail" in r.json() and r.json()["detail"] != "Internal Server Error"
+
+
+def test_sensor_wake_endpoint_and_live_reports_asleep_flag():
+    assert client.post("/sensor/wake").json() == {"ok": True}
+    live = client.get("/sensor/live").json()
+    assert "asleep" in live and live["asleep"] in (True, False)

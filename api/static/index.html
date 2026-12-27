@@ -748,9 +748,11 @@ async function pollLive() {
     $('measure-btn').disabled = noSensor || measuring || !current;
     $('live-hr').textContent = liveState.hr == null ? '—' : Math.round(liveState.hr);
     $('live-spo2').textContent = liveState.spo2 == null ? '—' : Math.round(liveState.spo2) + '';
-    $('live-quality').textContent = liveState.finger ? (liveState.quality || '—') : 'No finger';
+    $('live-quality').textContent = liveState.asleep ? 'Sensor off' : liveState.finger ? (liveState.quality || '—') : 'No finger';
     $('finger-text').textContent = noSensor
       ? ('No sensor is connected. Type the heart rate in the assessment form.' + (liveState.error ? ' (' + liveState.error + ')' : ''))
+      : liveState.asleep
+        ? 'Sensor is off to save power. Press Start measurement: it switches on, then place your finger.'
       : liveState.finger
         ? 'Finger detected. Keep still, then press start.'
         : 'Place your finger on the sensor, then press start.';

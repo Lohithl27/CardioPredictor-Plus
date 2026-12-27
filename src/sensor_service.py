@@ -66,7 +66,8 @@ class SensorService:
     LIVE_WINDOW_SECONDS = 10
     TRACE_LENGTH = 120                       # one live HR value per second
 
-    def __init__(self, source, source_name: str, on_reading=None, store_every: float = 5.0):
+    def __init__(self, source, source_name: str, on_reading=None, store_every: float = 5.0,
+                 idle_seconds: float | None = None):
         self.source = source
         self.source_name = source_name
         self.single_channel = bool(getattr(source, "single_channel", False))
@@ -81,6 +82,70 @@ class SensorService:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.error: str | None = None
+        # On-demand mode: a sensor that supports it (MAX30102) is shut down, LEDs off, unless a
+        # measurement has been started or a finger is on it. It switches off again after this
+        # many seconds without a finger. SENSOR_IDLE_SECONDS=0 keeps it running all the time.
+        if idle_seconds is None:
+            idle_seconds = float(os.environ.get("SENSOR_IDLE_SECONDS", "20"))
+        self.idle_seconds = idle_seconds
+        self.asleep = False
+        self._wake_event = threading.Event()
+        self._active_until = time.monotonic()      # idle from the start: sleeps at once
+
+    # ---- sleep / wake ----------------------------------------------------
+    def can_sleep(self) -> bool:
+        return (self.idle_seconds > 0 and hasattr(self.source, "sleep")
+                and hasattr(self.source, "wake"))
+
+    def wake(self) -> None:
+        """Ask for the sensor to be running (safe from any thread). Starting a measurement calls this."""
+        self._active_until = time.monotonic() + max(self.idle_seconds, 15.0)
+        self._wake_event.set()
+
+    def _maybe_sleep(self, now: float) -> None:
+        """Called once a second from the worker: shut the sensor down if it has been idle."""
+        if self.live.get("finger"):
+            self._active_until = max(self._active_until, now + self.idle_seconds)
+            return
+        if not self.can_sleep() or self.asleep:
+            return
+        self._wake_event.clear()
+        if now <= self._active_until:      # re-checked after the clear: wake() may have just run
+            return
+        try:
+            self.source.sleep()
+        except Exception as exc:
+            log.warning("could not put the sensor to sleep: %s", exc)
+            self._active_until = now + 30
+            return
+        log.info("sensor idle: switched off until a measurement starts")
+        with self.lock:
+            self.asleep = True
+            self.buffer.clear()
+            self.trace.clear()
+            self.live = {"finger": False, "hr": None, "spo2": None, "quality": "off",
+                         "source": self.source_name, "updated_at": time.time()}
+
+    def _still_asleep(self) -> bool:
+        """While asleep, wait for wake(). Returns True if the worker should keep waiting."""
+        if not self._wake_event.wait(0.2):
+            return True
+        self._wake_event.clear()
+        try:
+            self.source.wake()
+        except Exception as exc:
+            log.warning("could not wake the sensor: %s", exc)
+            self.error = str(exc)
+            self._wake_event.set()          # try again
+            time.sleep(0.5)
+            return True
+        log.info("sensor switched on")
+        self.error = None
+        with self.lock:
+            self.asleep = False
+            self.live = {"finger": False, "hr": None, "spo2": None, "quality": "starting",
+                         "source": self.source_name, "updated_at": time.time()}
+        return False
 
     # ---- lifecycle -------------------------------------------------------
     def start(self) -> None:
@@ -96,6 +161,10 @@ class SensorService:
         last_store = 0.0
         failures = 0
         while not self._stop.is_set():
+            if self.asleep:
+                if self._still_asleep():
+                    continue
+                last_live = time.monotonic()
             try:
                 samples = self.source.read_samples()
                 if failures:                              # recovered: drop the old error text
@@ -121,6 +190,7 @@ class SensorService:
             if now - last_live >= 1.0:
                 last_live = now
                 self._update_live()
+                self._maybe_sleep(now)
                 with self.lock:
                     self.trace.append(self.live.get("hr"))
                 if (self.on_reading and self.live.get("hr")
@@ -154,6 +224,7 @@ class SensorService:
             out = dict(self.live)
             out["trace"] = list(self.trace)
         out["error"] = self.error
+        out["asleep"] = self.asleep
         return out
 
 

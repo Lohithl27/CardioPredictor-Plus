@@ -56,3 +56,33 @@ def test_hw827_single_channel_heart_rate_and_no_finger():
         assert v["spo2"] is None                       # one wavelength: no SpO2
     flat = 13200 + np.random.default_rng(2).normal(0, 4, t.size)
     assert estimate_vitals_single(np.column_stack([flat, flat]))["finger"] is False
+
+
+def _with_finger_lifted(lifted_seconds, total=12, fs=100):
+    sig = _signal(72, seconds=total)
+    sig[-int(lifted_seconds * fs):, :] = 800.0          # sensor looking at air again
+    return sig
+
+
+def test_finger_lift_shows_no_finger_within_two_seconds():
+    """Old behaviour: the 10 s average kept saying 'finger' for many seconds after lifting off."""
+    assert estimate_vitals(_with_finger_lifted(2.0))["finger"] is False
+
+
+def test_nearby_surface_is_not_a_finger():
+    reflect = np.column_stack([np.full(1000, 35000.0), np.full(1000, 30000.0)])
+    assert estimate_vitals(reflect)["finger"] is False
+
+
+def test_heart_rate_found_after_finger_placed_midway():
+    fs = 100
+    air = np.full((600, 2), 800.0)                      # 6 s with no finger first
+    both = np.vstack([air, _signal(72, seconds=10)])
+    v = estimate_vitals(both)
+    assert v["finger"] is True and abs(v["hr"] - 72) <= 3
+
+
+def test_just_placed_finger_is_settling_not_missing():
+    air = np.full((300, 2), 800.0)
+    v = estimate_vitals(np.vstack([air, _signal(72, seconds=2)]))
+    assert v["finger"] is True and v["quality"] == "settling" and v["hr"] is None

@@ -16,7 +16,10 @@ from __future__ import annotations
 import numpy as np
 
 FS = 100                 # samples per second after FIFO averaging (see max30102.py)
-FINGER_IR_MIN = 30000    # below this the sensor is looking at air
+import os as _os0
+# A finger on the sensor gives roughly 90,000 to 110,000 at the default LED setting; air or a
+# nearby surface gives far less. Judged on the last 1.5 s only, so it reacts when you lift off.
+FINGER_IR_MIN = float(_os0.environ.get("FINGER_IR_MIN", "50000"))
 MIN_BEATS = 4            # need at least this many intervals for a heart rate
 # HW-827 (analog pulse sensor through an ADS1115): a finger is "present" when the
 # pulse swing is at least this many ADC counts (0.125 mV each). Tune with HW827_MIN_AC.
@@ -121,13 +124,28 @@ def estimate_vitals_single(samples: np.ndarray, fs: int = FS) -> dict:
 def estimate_vitals(samples: np.ndarray, fs: int = FS) -> dict:
     """samples: array shape (N, 2) with columns [ir, red]."""
     samples = np.asarray(samples, dtype=float)
-    if samples.ndim != 2 or samples.shape[0] < fs * 3:
+    if samples.ndim != 2 or samples.shape[0] < fs * 1.5:
+        n = samples.shape[0] if samples.ndim == 2 else 0
         return {"finger": False, "hr": None, "spo2": None, "quality": "no data",
-                "variability": None, "window_seconds": round(samples.shape[0] / fs, 1)}
+                "variability": None, "window_seconds": round(n / fs, 1)}
     ir, red = samples[:, 0], samples[:, 1]
     window_s = round(samples.shape[0] / fs, 1)
-    if float(np.mean(ir)) < FINGER_IR_MIN:
+    # Finger present? Look only at the last 1.5 seconds, so lifting the finger shows at once.
+    if float(np.mean(ir[-int(1.5 * fs):])) < FINGER_IR_MIN:
         return {"finger": False, "hr": None, "spo2": None, "quality": "no finger",
+                "variability": None, "window_seconds": window_s}
+    # Use only the steady part since the finger was placed: the jump from "no finger" to
+    # "finger" would otherwise swamp the pulse and the beats could not be counted.
+    low = np.where(ir < 0.6 * FINGER_IR_MIN)[0]
+    if low.size:
+        start = int(low[-1]) + int(0.7 * fs)
+        ir, red = ir[start:], red[start:]
+        window_s = round(ir.size / fs, 1)
+        if ir.size < fs * 3:
+            return {"finger": True, "hr": None, "spo2": None, "quality": "settling",
+                    "variability": None, "window_seconds": max(window_s, 0.0)}
+    if ir.size < fs * 3:
+        return {"finger": True, "hr": None, "spo2": None, "quality": "settling",
                 "variability": None, "window_seconds": window_s}
     hr, var = estimate_hr(ir, fs)
     spo2 = estimate_spo2(red, ir, fs)

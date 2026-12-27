@@ -54,6 +54,13 @@ class MAX30102:
         self._write(REG_LED_RED, self.led_current)
         self._write(REG_LED_IR, self.led_current)
 
+    def sleep(self) -> None:
+        """Shut the chip down (LEDs off, almost no current). wake() starts it again."""
+        self._write(REG_MODE, 0x80)
+
+    def wake(self) -> None:
+        self.configure()
+
     def _retry(self, fn, *args):
         """A loose wire gives a brief I/O error: try a few times before giving up."""
         for attempt in range(4):

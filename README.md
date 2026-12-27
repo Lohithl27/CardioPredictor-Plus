@@ -8,7 +8,7 @@
   <img alt="scikit-learn" src="https://img.shields.io/badge/scikit--learn-calibrated%20model-F7931E?logo=scikitlearn&logoColor=white">
   <img alt="SHAP" src="https://img.shields.io/badge/SHAP-explainable-6a1b9a">
   <img alt="Raspberry Pi" src="https://img.shields.io/badge/Raspberry%20Pi-4B-C51A4A?logo=raspberrypi&logoColor=white">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-63%20passing-2e7d32">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-72%20passing-2e7d32">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
 
@@ -139,7 +139,7 @@ Baseline removal (1 s moving average), light smoothing, peak detection with a re
 | **Reports** | matplotlib (PNG), python-docx (DOCX), plain TXT, Pillow |
 | **Frontend** | Single-page HTML/CSS/JavaScript, inline SVG, scroll-linked video, no framework |
 | **Deployment** | systemd service, Raspberry Pi OS, Tailscale (private remote access), shell installer |
-| **Quality** | pytest (63 tests), Playwright (headless browser checks), ffmpeg (video processing) |
+| **Quality** | pytest (72 tests), Playwright (headless browser checks), ffmpeg (video processing) |
 
 ## Hardware
 
@@ -165,7 +165,7 @@ HW-827  S  -> ADS1115 A0            ADS1115 SDA  -> Pi pin 3
                                     ADS1115 ADDR -> GND  (address 0x48)
 ```
 
-The MAX30102 LED brightness defaults to `1F` (set `MAX30102_LED=2F` in `/etc/cardiopredictor.env` to change it). Choose the sensor with `SENSOR_MODE`: `auto` (default: MAX30102, then HW-827, then simulated), `max30102`, `hw827`, `simulate`, or `off` (manual heart rate).
+The MAX30102 LED brightness defaults to `1F` (set `MAX30102_LED=2F` in `/etc/cardiopredictor.env` to change it). The MAX30102 stays switched off (LEDs dark) until you press **Start measurement**, and switches itself off again after 20 s without a finger (`SENSOR_IDLE_SECONDS=0` keeps it always on). Choose the sensor with `SENSOR_MODE`: `auto` (default: MAX30102, then HW-827, then simulated), `max30102`, `hw827`, `simulate`, or `off` (manual heart rate).
 
 ## Quick start
 
@@ -254,7 +254,7 @@ CardioPredictor-Plus/
 
 | Item | Status |
 |---|---|
-| Risk model, API, reports, share links, dashboard | Tested (63 automated tests, browser checks) |
+| Risk model, API, reports, share links, dashboard | Tested (72 automated tests, browser checks) |
 | Pulse estimation | Tested on synthetic signals with known heart rates |
 | MAX30102 driver, HW-827 + ADS1115 reading, Pi camera capture | Written, **not yet verified on real hardware** |
 | Pulse / SpO2 accuracy against a clinical device | **Not validated** |

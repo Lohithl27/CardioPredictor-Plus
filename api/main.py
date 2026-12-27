@@ -437,6 +437,13 @@ def sensor_live():
     return live
 
 
+@app.post("/sensor/wake")
+def sensor_wake():
+    """Switch the sensor on if it is idle (a measurement start does this by itself)."""
+    get_sensor().wake()
+    return {"ok": True}
+
+
 def _run_measurement(job_id: str, patient_id: str, seconds: int) -> None:
     sensor = get_sensor()
 
@@ -487,6 +494,7 @@ def measure_start(body: MeasureRequest):
     if get_sensor().source_name == "none":
         raise HTTPException(status_code=409,
                             detail="No sensor is connected. Type the heart rate in the assessment form instead.")
+    get_sensor().wake()
     job_id = uuid.uuid4().hex[:12]
     with _JOBS_LOCK:
         JOBS[job_id] = {"job_id": job_id, "patient_id": body.patient_id, "seconds": body.seconds,
